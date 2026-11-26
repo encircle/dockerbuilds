@@ -46,9 +46,16 @@ function csp()
   # renames to .disabled, so only substitute when the file is there. main()
   # runs with set -e and a missing file would stop the container.
   headers_file=/etc/nginx/hardening.d/headers.conf
-  if [ -f "$headers_file" ]; then
-    envsubst '${NGINX_CSP}' < $headers_file > /tmp/headers.conf \
-      && mv /tmp/headers.conf $headers_file
+
+  # A site can bind-mount its own headers.conf over this path. A bind-mounted
+  # file cannot be renamed over (mv fails with "Resource busy"), and writing
+  # into a mounted file changes the file on the host. So only substitute when
+  # the placeholder is present, and write into the file instead of using mv.
+  if [ -f "$headers_file" ] && grep -q '\${NGINX_CSP}' "$headers_file"; then
+    envsubst '${NGINX_CSP}' < "$headers_file" > /tmp/headers.conf \
+      && cat /tmp/headers.conf > "$headers_file" \
+      || echo "WARNING: could not substitute NGINX_CSP in $headers_file (read-only mount?)"
+    rm -f /tmp/headers.conf
   fi
 }
 
