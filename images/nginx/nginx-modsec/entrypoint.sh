@@ -109,8 +109,8 @@ function setup_cache() {
   server_include=/etc/nginx/conf.d/cache-server.conf.include
   location_include=/etc/nginx/conf.d/cache-location.conf.include
 
-  # Always emit $skip_cache bypass logic so the cloudflare_cc map works regardless
-  # of whether nginx's internal fastcgi cache is on or off.
+  # Sets $skip_cache, which the cloudflare_cc map in nginx.conf uses to pick the
+  # Cache-Control header sent to Cloudflare. nginx itself does no response caching.
   cat > $server_include << 'EOF'
 set $skip_cache 0;
 
@@ -133,26 +133,13 @@ if ($http_cookie ~* "(^|;\s*)SESS[a-z0-9]+") { set $skip_cache 1; }
 if ($http_cookie ~* "(^|;\s*)SSESS[a-z0-9]+") { set $skip_cache 1; }
 EOF
 
-  # fastcgi.conf leaves the cache off at http level, so it is only ever on in a
-  # location that includes this file with NGINX_CACHE_ENABLED=true. The
-  # application's Cache-Control is hidden here, and not at http level, because
-  # this is where nginx sets its own.
-  if [ "${NGINX_CACHE_ENABLED:-false}" = "true" ]; then
-    cat > $location_include << 'EOF'
-fastcgi_cache microcache;
-fastcgi_cache_bypass $skip_cache;
-fastcgi_no_cache     $skip_cache;
-fastcgi_hide_header Cache-Control;
-add_header X-FastCGI-Cache $upstream_cache_status always;
-add_header Cache-Control $cloudflare_cc always;
-EOF
-  else
-    echo 'fastcgi_cache off;' >> $server_include
-    cat > $location_include << 'EOF'
+  # nginx sets Cache-Control for Cloudflare here, so the application's own
+  # header is hidden in this location, not at http level, where it would strip
+  # it from sites that use their own server config.
+  cat > $location_include << 'EOF'
 fastcgi_hide_header Cache-Control;
 add_header Cache-Control $cloudflare_cc always;
 EOF
-  fi
 
   # Security headers must be repeated here because any add_header in a location
   # block suppresses all add_header directives from the parent server block.
