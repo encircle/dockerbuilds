@@ -133,16 +133,23 @@ if ($http_cookie ~* "(^|;\s*)SESS[a-z0-9]+") { set $skip_cache 1; }
 if ($http_cookie ~* "(^|;\s*)SSESS[a-z0-9]+") { set $skip_cache 1; }
 EOF
 
+  # fastcgi.conf leaves the cache off at http level, so it is only ever on in a
+  # location that includes this file with NGINX_CACHE_ENABLED=true. The
+  # application's Cache-Control is hidden here, and not at http level, because
+  # this is where nginx sets its own.
   if [ "${NGINX_CACHE_ENABLED:-false}" = "true" ]; then
     cat > $location_include << 'EOF'
+fastcgi_cache microcache;
 fastcgi_cache_bypass $skip_cache;
 fastcgi_no_cache     $skip_cache;
+fastcgi_hide_header Cache-Control;
 add_header X-FastCGI-Cache $upstream_cache_status always;
 add_header Cache-Control $cloudflare_cc always;
 EOF
   else
     echo 'fastcgi_cache off;' >> $server_include
     cat > $location_include << 'EOF'
+fastcgi_hide_header Cache-Control;
 add_header Cache-Control $cloudflare_cc always;
 EOF
   fi
