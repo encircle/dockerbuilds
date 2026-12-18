@@ -775,3 +775,11 @@ v2.1.7
 ========
 - drupal10,wordpress6: session.upload_progress.enabled=0 added via new conf/session.ini
 - php 8.3.37
+
+v2.1.8
+========
+- removed microcache
+- request_order=GP so cookies are not in $_REQUEST
+- memcache healthcheck fixed
+- php memory_limit raised to 1024 from 512
+- php 8.3 update
